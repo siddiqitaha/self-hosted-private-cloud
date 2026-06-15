@@ -1,0 +1,60 @@
+# Authelia configuration. Secrets are injected via AUTHELIA_* env vars (see docker-compose.yml).
+# Replace example.com with your domain.
+
+server:
+  address: "tcp://0.0.0.0:9091"
+
+log:
+  level: info
+
+totp:
+  issuer: example.com
+
+# Users & groups come from LLDAP over LDAP.
+authentication_backend:
+  ldap:
+    address: "ldap://lldap:3890"
+    implementation: custom
+    base_dn: "dc=example,dc=com"
+    users_filter: "(&({username_attribute}={input})(objectClass=person))"
+    groups_filter: "(member={dn})"
+    additional_users_dn: "ou=people"
+    additional_groups_dn: "ou=groups"
+    user: "uid=admin,ou=people,dc=example,dc=com"
+    attributes:
+      username: uid
+      display_name: displayName
+      mail: mail
+      group_name: cn
+
+access_control:
+  default_policy: deny
+  rules:
+    - domain: "auth.example.com"
+      policy: bypass
+    - domain: "app.example.com"
+      policy: one_factor
+    - domain: "users.example.com"
+      policy: two_factor
+
+session:
+  name: authelia_session
+  cookies:
+    - domain: example.com
+      authelia_url: https://auth.example.com
+      default_redirection_url: https://app.example.com
+      expiration: 1h
+      inactivity: 15m
+
+regulation:
+  max_retries: 3
+  find_time: 2m
+  ban_time: 5m
+
+storage:
+  local:
+    path: /config/db.sqlite3
+
+notifier:
+  filesystem:
+    filename: /config/notification.txt

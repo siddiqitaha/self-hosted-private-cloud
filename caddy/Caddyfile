@@ -1,0 +1,26 @@
+# Replace example.com with your domain. Caddy provisions TLS automatically.
+
+# Authelia portal
+auth.example.com {
+	reverse_proxy authelia:9091
+}
+
+# A protected app: every request is checked against Authelia first.
+app.example.com {
+	# forward_auth sends the request to Authelia; unauthenticated users are
+	# redirected to the portal, then back here once signed in.
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy whoami:80
+}
+
+# LLDAP admin UI (also protected by Authelia).
+users.example.com {
+	forward_auth authelia:9091 {
+		uri /api/authz/forward-auth
+		copy_headers Remote-User Remote-Groups Remote-Name Remote-Email
+	}
+	reverse_proxy lldap:17170
+}

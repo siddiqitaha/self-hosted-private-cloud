@@ -1,0 +1,70 @@
+# Self-Hosted Private Cloud — SSO-protected services on a single host.
+# Caddy (reverse proxy + auto-TLS) → Authelia (SSO/2FA) → LLDAP (users) → your apps.
+#
+# Quick start:
+#   cp .env.example .env   # then edit secrets + DOMAIN
+#   docker compose up -d
+#
+# Replace "example.com" in caddy/Caddyfile and authelia/configuration.yml with your domain.
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge]
+    depends_on: [authelia]
+
+  authelia:
+    image: authelia/authelia:4.38
+    restart: unless-stopped
+    expose:
+      - "9091"
+    volumes:
+      - ./authelia:/config
+    environment:
+      TZ: ${TZ:-UTC}
+      AUTHELIA_SESSION_SECRET: ${AUTHELIA_SESSION_SECRET}
+      AUTHELIA_STORAGE_ENCRYPTION_KEY: ${AUTHELIA_STORAGE_ENCRYPTION_KEY}
+      AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET: ${AUTHELIA_JWT_SECRET}
+      AUTHELIA_AUTHENTICATION_BACKEND_LDAP_PASSWORD: ${LLDAP_ADMIN_PASSWORD}
+    networks: [edge, internal]
+    depends_on: [lldap]
+
+  lldap:
+    image: lldap/lldap:stable
+    restart: unless-stopped
+    expose:
+      - "3890"   # LDAP
+      - "17170"  # web admin UI (proxy it if you want remote access)
+    environment:
+      TZ: ${TZ:-UTC}
+      LLDAP_JWT_SECRET: ${LLDAP_JWT_SECRET}
+      LLDAP_LDAP_USER_PASS: ${LLDAP_ADMIN_PASSWORD}
+      LLDAP_LDAP_BASE_DN: "dc=example,dc=com"
+    volumes:
+      - lldap_data:/data
+    networks: [internal]
+
+  # Example protected app — replace with your real services (ERP, files, wiki…).
+  whoami:
+    image: traefik/whoami
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks: [edge]
+
+networks:
+  edge:
+  internal:
+
+volumes:
+  caddy_data:
+  caddy_config:
+  lldap_data:
